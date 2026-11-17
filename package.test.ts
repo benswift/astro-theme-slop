@@ -38,12 +38,41 @@ describe("slop.css", () => {
   });
 });
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
+
+function parsePackageJson(text: string): { exports: Record<string, string>; files: string[] } {
+  const raw: unknown = JSON.parse(text);
+  if (typeof raw !== "object" || raw === null) {
+    throw new Error("package.json is not an object");
+  }
+  const exportsField: unknown = Reflect.get(raw, "exports");
+  const files: unknown = Reflect.get(raw, "files");
+  if (typeof exportsField !== "object" || exportsField === null) {
+    throw new Error('package.json "exports" must be an object');
+  }
+  const targets = Object.entries(exportsField);
+  for (const [key, target] of targets) {
+    if (typeof target !== "string") {
+      throw new Error(`package.json "exports[${key}]" must be a string`);
+    }
+  }
+  if (!isStringArray(files)) {
+    throw new Error('package.json "files" must be an array of strings');
+  }
+  return {
+    exports: Object.fromEntries(targets.map(([k, v]) => [k, String(v)])),
+    files,
+  };
+}
+
 describe("package.json", () => {
-  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const pkg = parsePackageJson(readFileSync(join(root, "package.json"), "utf8"));
 
   it("export targets exist", () => {
     for (const target of Object.values(pkg.exports)) {
-      const path = (target as string).replace("/*", "");
+      const path = target.replace("/*", "");
       expect(existsSync(join(root, path)), `${target} missing`).toBe(true);
     }
   });
